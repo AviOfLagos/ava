@@ -215,7 +215,8 @@ Read-only agents (`ava-slack-watch`, `ava-pr-reviewer`) do not need one.
 
 ### Every change to behaviour meets the quality checklist
 
-`$(ava-home)/skills/ava/reference/quality-checklist.md` covers state management,
+`reference/quality-checklist.md`, beside this skill file
+(`$(ava-home)/skills/ava/` as a plugin, `.claude/skills/ava/` when vendored), covers state management,
 empty, loading and error states, idempotency and the other edges. Pass it to
 every agent that writes or reviews code.
 
