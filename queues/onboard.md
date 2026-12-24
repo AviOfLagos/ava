@@ -167,11 +167,39 @@ exactly the intended files should be listed and nothing else.
 
 Create `AVA-NOTES.md` with a one-line header if absent.
 
-### 9. Hand off to `setup-toolchain`
+### 9. Establish token discipline (always, once per machine)
+
+Ava spawns sub-agents by design, and sub-agent fan-out is the single largest
+driver of limit usage on most machines. Shipping that behaviour without the
+matching cost rules is how Ava becomes expensive for someone who never asked
+for a fleet.
+
+So run the **additive** half of `setup-token-discipline` automatically, unless
+the machine already has it:
+
+```bash
+grep -ql 'Token discipline' ~/.claude/CLAUDE.md 2>/dev/null && echo present || echo absent
+ls ~/.claude/agents/scout.md 2>/dev/null || echo 'no scout agent'
+```
+
+If absent: install the `scout` recon agent and append the Token discipline
+section to global `CLAUDE.md` (and `AGENTS.md` if it exists), per steps 4 and 5
+of that queue. Both are purely additive — they add a cheaper agent and a short
+rules section, and remove no capability. Measure first where you can, so the
+numbers in the section are this machine's own.
+
+Say in one line what you added and why. Never do it silently: it is the user's
+global config, not this project's.
+
+**Do not** disable plugins, connectors or MCP servers here. That half removes
+capability and belongs behind the explicit offer below.
+
+### 10. Hand off to `setup-toolchain`
 
 Do not ask a second round of yes/no questions here. Everything still
 outstanding — the repo scan, skills worth installing for *this* project,
-persistent memory, current library docs, CI and notification workflows — goes
+persistent memory, current library docs, CI and notification workflows, the
+trimming half of `setup-token-discipline` — goes
 into one plan the user reads once.
 
 Run `setup-toolchain`. It writes `.claude/ava-setup-plan.md`, asks for a single
