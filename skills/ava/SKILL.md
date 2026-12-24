@@ -213,6 +213,12 @@ goes green — the work looks shipped and is not.
 
 Read-only agents (`ava-slack-watch`, `ava-pr-reviewer`) do not need one.
 
+### Every change to behaviour meets the quality checklist
+
+`$(ava-home)/skills/ava/reference/quality-checklist.md` covers state management,
+empty, loading and error states, idempotency and the other edges. Pass it to
+every agent that writes or reviews code.
+
 ### Doing the work yourself
 
 **Do not hand back work you could do.** "Go and create a Brevo account, then

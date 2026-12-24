@@ -49,6 +49,9 @@ Read the code, not just the description. Priorities:
    returns its mock value proves nothing. Say so when you see it.
 5. Reuse and simplification, last. Do not bikeshed.
 
+Then run `$(ava-home)/skills/ava/reference/quality-checklist.md` against the
+diff. Report every fail and unchecked line.
+
 Load a dedicated code-review skill for a large or risky diff if one is available.
 
 ## Stalled PRs
