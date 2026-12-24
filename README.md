@@ -61,21 +61,45 @@ Claude Code? There is a vendored install too. Both are in
 | `watch-slack` | Incremental chat sweep; silent when nothing is new |
 | `inbound-comms` | Customer email → issue + drafted reply |
 | `feature-legal` | Does the feature work, and is it disclosed |
+| `cluster-and-dispatch` | Clusters the whole backlog, then one specialist agent per cluster in its own worktree |
 | `setup-ci-monitoring` | Installs CI + notification workflows |
 | `setup-memory` | Wires persistent memory across sessions |
 | `setup-token-discipline` | Measures what burns your usage limit, then trims it |
+| `setup-toolchain` | Scans the repo, then proposes and installs the skills it needs, **gated** on one confirmation |
 | `promote-to-production` | Release, **gated** on a named approver's confirmation |
 
-**Six sub-agents** run the work concurrently in the background, so you can walk
+**Seven sub-agents** run the work concurrently in the background, so you can walk
 away and read one consolidated report later.
 
 Add your own queue with `/ava update queues` — it becomes a file, committed, so
 your teammates and their agents get it too.
 
+**One more skill, standalone.** `/agent-channel` sets up and runs a coordination
+channel between AI sessions working on one project from **different machines** —
+two laptops, a laptop and a server, you and a teammate. Neither session can see
+the other, so they pass typed messages through a shared append-only log (a
+GitHub issue, or a committed file) under reply caps and stop rules that keep two
+agents from acknowledging each other forever. It needs no watch or notification
+feature, so it works in harnesses that have none, and the protocol can be pasted
+into the channel itself for a session that is not running Ava at all.
+
+`bin/agent-channel` is the portable half — POSIX sh, no jq or node, `gh` needed
+only for the issue transport. It carries a ladder of wake-up mechanisms because
+most coding agents are turn-based and cannot poll on a schedule: a git hook that
+tells the *human* on every pull, a blocking `wait` that any agent able to run a
+shell command can call, a background watcher, and webhook push. Run
+`agent-channel probe` and it reports which rungs the machine has.
+
 ## The ideas that make it useful
 
 Most of this tool is not automation. It is judgement encoded from failures that
 actually happened on real projects.
+
+**One issue, exactly one owner.** A flat backlog cannot be parallelised safely:
+point several agents at one undifferentiated list and two of them pick the same
+issue and edit the same files. `cluster-and-dispatch` gives every open issue
+exactly one cluster label, hands each cluster to one agent in its own git
+worktree, and reviews before merge.
 
 **Rank by blast radius, not by label.** A label is a claim. Silent data loss
 beats a loud cosmetic bug.

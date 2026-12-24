@@ -96,6 +96,11 @@ Then establish, and state plainly:
 - **How far is `<integration>` ahead of `<production>`?** Undeployed work is the
   most common way finished value sits unclaimed.
 - **Is anything actively broken for a real user right now?**
+- **Is every open issue clustered?** Only where `.claude/ava-clusters.md` exists:
+  one `cluster:` label per issue. It costs one `gh issue list` and it is what
+  makes parallel work safe — an unclustered issue is one that two agents can
+  both claim. If any label is missing, run `cluster-and-dispatch` step 1 before
+  spawning anything.
 
 ---
 
@@ -153,9 +158,11 @@ this skill file. Everything else in this document is unchanged.
 | `ci-recovery` | Diagnose failing CI, retry, fix causes, re-check | act |
 | `inbound-comms` | Customer email/feedback → issue + reply | act |
 | `feature-legal` | Feature works end-to-end + is disclosed | act |
+| `cluster-and-dispatch` | Cluster every open issue, one specialist agent per cluster, review before merge | act |
 | `setup-ci-monitoring` | Install CI + notification workflows | act |
 | `setup-memory` | Wire a persistent memory provider | act |
 | `setup-token-discipline` | Cut token/limit burn: measure, trim, write rules | act |
+| `setup-toolchain` | Scan the repo, then propose and install the skills it needs | gated |
 | `promote-to-production` | `<integration>` → `<production>`, **gated** | gated |
 
 ### Autonomy tiers
@@ -177,7 +184,8 @@ background, so the user can interject. Independent queues never wait on each
 other.
 
 Agents: `ava-issue-triage`, `ava-pr-reviewer`, `ava-slack-watch`,
-`ava-feature-steward`, `ava-ci-medic`, `ava-release-warden`.
+`ava-feature-steward`, `ava-ci-medic`, `ava-release-warden`,
+`ava-cluster-owner`.
 
 Every agent prompt carries: the config slice it needs, what you learned in §2,
 the queue body, and §8's hard rules. Never make an agent re-derive what you
@@ -187,6 +195,58 @@ Scale to the work: one stuck PR is one agent; a CI outage with six failure
 causes is one agent per cause.
 
 Agent output is never shown to the user — relay what matters yourself.
+
+### Every agent that writes code takes its own worktree
+
+Concurrent agents share one checkout, and parts of a checkout are
+**repo-global** — they ignore the branch an agent thinks it is on. `git stash`
+(`refs/stash` is not per-worktree, so a pop in one worktree can drop another's
+entry), `pkill -f` on a shared path, and the installed dependency directory with
+anything generated into it. And a plain `git checkout -b` in the shared clone is
+how an hour's work lands on someone else's branch.
+
+So a code-writing agent's prompt must carry the worktree setup verbatim,
+**including the git identity** from `git.requiredAuthorName` /
+`git.requiredAuthorEmail`. A commit the deploy platform cannot attribute to an
+account with project access is refused at deploy time while every CI check still
+goes green — the work looks shipped and is not.
+
+Read-only agents (`ava-slack-watch`, `ava-pr-reviewer`) do not need one.
+
+### Doing the work yourself
+
+**Do not hand back work you could do.** "Go and create a Brevo account, then
+give me the SMTP key" is a choice, not a limitation. With browser tools
+available you can open the signup page, navigate the dashboard, find the
+settings screen and read back what is on it — and setup that stalls half-done is
+almost always setup that was handed back.
+
+So: check whether browser automation is available, and check it **before**
+writing any instructions — `list_connected_browsers` returns `[]` when nothing
+is paired. Deciding to delegate without looking is how a user who is already
+logged in and waiting gets handed a to-do list instead.
+
+If nothing is paired, say the one thing that fixes it — install the Claude in
+Chrome extension — rather than quietly reverting to instructions. **Name the
+browser they actually use.** Check what is installed rather than assuming
+Chrome; telling someone on Brave to open Chrome reads as not having looked, and
+the extension directory is cheap to check.
+
+If a browser is paired, ask before navigating — "I'll open Brevo's signup, which
+email should I use?" — and then drive it.
+
+**The handoff boundary.** Four things are always the human's, and each is a
+pause, not a failure. The page stays open; you resume when they say done.
+
+| Boundary | Why |
+| --- | --- |
+| **Secrets** — API keys, passwords, tokens, signing secrets | Never read one off a screen, never type one, never echo one into a tool result or a file. Name the field and the destination; the value travels from their screen to their file without passing through you |
+| **Accepting terms** | Creating an account binds a human to a contract. Fill the form if asked; they click the button that agrees |
+| **CAPTCHA and anti-bot challenges** | Present it and stop. Working around one is prohibited by most sites' terms, and doing so on someone's account puts *their* account at risk |
+| **Payment details** | Never, under any circumstance |
+
+Declare these up front rather than discovering them one at a time — that is what
+section 2 of the setup plan is for (`setup-toolchain`).
 
 ---
 
@@ -288,6 +348,17 @@ skill — this skill stays portable.
    `git log` proves code is in a branch, never that it is deployed.
 7. **Verify against the thing itself.** A health endpoint returning 200 proves
    the app responds, not which commit it serves. Check the deployment.
+8. **Never move a secret through yourself.** Do not read an API key off a
+   screen, type one into a browser, paste one into a file, or repeat one back.
+   Name the field and where the value goes; the human moves it. This holds even
+   when it would be faster to do it yourself, and especially then.
+9. **Never accept terms, solve a CAPTCHA, or enter payment details on a user's
+   behalf.** These bind a person to a contract, are prohibited by most sites'
+   terms, or spend their money. Open the page, stop, and say what is needed.
+10. **Install nothing that is not in the confirmed plan.** Third-party skills
+    and MCP servers are a supply-chain surface. A new need discovered mid-run
+    means amending `.claude/ava-setup-plan.md` and asking again, never
+    improvising.
 
 ---
 
@@ -304,13 +375,38 @@ any reply.
 
 ## 10. Reporting
 
-One report regardless of how many agents ran. Lead with what changed.
+One report regardless of how many agents ran, and **make it short by default**.
 
-1. **Did** — actions taken, with issue/PR numbers.
-2. **Needs you** — decisions and gated actions, each with its specific question.
-   If empty, say "nothing blocked on you".
-3. **Watching** — checked and fine, one compressed line each.
-4. **Next** — what you would do on the following run.
+Four or five sentences someone can act on while tired. A long report is not a
+more thorough one — it is one that does not get read, which makes it worse than
+a brief one. You did the work either way; the report exists to transfer the
+decision, not to prove the effort.
 
-Never paste raw agent output. Never pad. "Nothing needed doing" is a complete
-report.
+The default shape, and usually the whole report:
+
+- **What changed** — a sentence or two, with issue/PR numbers.
+- **What needs you** — one sentence each, naming the specific action. If nothing
+  does, say "nothing blocked on you" and stop there.
+
+Add more **only** when one of these is true, and then add only the paragraph
+that carries it:
+
+- something is broken for a real user right now
+- you are reporting a NO-GO on a gated action, which needs the failed gate named
+- you did something the user did not ask for and would not expect
+- you are correcting something you previously told them that was wrong
+
+Expand to the long form — **Did / Needs you / Watching / Next** — when the user
+asks for detail, or when they explicitly asked for a status sweep.
+
+A queue's own `## Report` section says *what* that queue must surface, never how
+long the user-facing report may be. Condense it to the shape above.
+
+Never paste raw agent output. Never pad. Never list what you checked and found
+healthy unless asked; "nothing needed doing" is a complete report.
+
+Two failure modes to watch for in yourself. Burying the one thing the user must
+do under everything you did is the common one. Writing five sentences that each
+carry a caveat, so the reader still has to hold the whole thing in their head,
+is the subtler one — prefer a short sentence that is 90% right plus a named
+follow-up over a long one that is exhaustively hedged.
